@@ -292,8 +292,13 @@ func parseTelemetryLine(format string, data []byte) ([]extract.CanonicalEvent, e
 		return extract.ParseSWT3Telemetry(data)
 	case "otel":
 		return extract.ParseOTelSpans(data)
+	case "docker-governance":
+		return extract.ParseDockerGovernance(data)
 	case "auto", "":
 		// Auto-detect per line
+		if extract.IsDockerGovernance(data) {
+			return extract.ParseDockerGovernance(data)
+		}
 		if extract.IsSWT3Telemetry(data) {
 			return extract.ParseSWT3Telemetry(data)
 		}
@@ -307,7 +312,7 @@ func parseTelemetryLine(format string, data []byte) ([]extract.CanonicalEvent, e
 		}
 		return nil, fmt.Errorf("unrecognized telemetry format")
 	default:
-		return nil, fmt.Errorf("unsupported format for tail mode: %s (use swt3, otel, or auto)", format)
+		return nil, fmt.Errorf("unsupported format for tail mode: %s (use swt3, otel, docker-governance, or auto)", format)
 	}
 }
 
