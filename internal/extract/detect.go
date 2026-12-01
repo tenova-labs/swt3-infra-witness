@@ -21,8 +21,10 @@ func AutoDetect(data []byte) ([]CanonicalEvent, error) {
 		return ParseSWT3Telemetry(data)
 	case "otel":
 		return ParseOTelSpans(data)
+	case "docker":
+		return ParseDockerGovernance(data)
 	default:
-		return nil, fmt.Errorf("could not auto-detect format. Supported: cloudtrail, azure, gcp, ocsf, swt3, otel. Use --format to specify explicitly")
+		return nil, fmt.Errorf("could not auto-detect format. Supported: cloudtrail, azure, gcp, ocsf, docker, swt3, otel. Use --format to specify explicitly")
 	}
 }
 
@@ -31,6 +33,13 @@ func DetectFormat(data []byte) string {
 	// Try as object first
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(data, &obj); err == nil {
+		// Docker AI Governance audit records
+		if _, ok := obj["audit_event_id"]; ok {
+			if _, ok2 := obj["category"]; ok2 {
+				return "docker"
+			}
+		}
+
 		// AI telemetry formats (tail mode)
 		if _, ok := obj["resourceSpans"]; ok {
 			return "otel" // OTLP JSON envelope

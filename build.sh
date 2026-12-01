@@ -2,10 +2,10 @@
 # Build and optionally push the swt3-infra-witness container image.
 #
 # Usage:
-#   ./build.sh              # build only (ghcr.io/tenova-labs/swt3-infra-witness:0.1.0)
-#   ./build.sh 0.2.0        # build with custom tag
+#   ./build.sh              # build only (ghcr.io/tenova-labs/swt3-infra-witness:8.4.0)
+#   ./build.sh 9.0.0        # build with custom tag
 #   ./build.sh --push       # build + push to ghcr.io
-#   ./build.sh 0.2.0 --push # custom tag + push
+#   ./build.sh 9.0.0 --push # custom tag + push
 #
 # Prerequisites:
 #   - Docker (or Podman)
@@ -19,7 +19,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
 # Parse args
-TAG="0.1.0"
+TAG="8.4.0"
 PUSH=false
 for arg in "$@"; do
   case "$arg" in

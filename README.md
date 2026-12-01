@@ -8,6 +8,53 @@ One tree. Both evidence streams. No competitor has this.
 
 ---
 
+## v8.4.0 -- GHCR First Publish + Version Alignment
+
+### Why This Matters
+
+The infra witness was the only package in the SWT3 suite still at version 0.1.0 while the rest of the ecosystem was at 8.x. That version gap created confusion in Helm charts, Kustomize overlays, and CI pipelines -- operators could not tell at a glance whether their sidecar was compatible with the SDK version their application used. v8.4.0 aligns the infra witness with the full suite.
+
+Multi-architecture images (amd64+arm64) are now published to `ghcr.io/tenova-labs/swt3-infra-witness:8.4.0`. The underlying SDK adds 4 new procedures: TEE attestation (AI-TEE.1) for confidential container environments, model routing governance (AI-ROUTE.2), agent payment authorization (AI-FIN.2), and synthetic data provenance (AI-DATA.5). 196 frameworks in crosswalks. 2 new adapters (OpenRouter + xAI Grok).
+
+---
+
+## v8.3.0 -- Docker AI Governance + 189-Framework Crosswalk Engine
+
+Docker shipped AI Governance -- sandbox policy enforcement, MCP tool approval/denial, session lifecycle management -- and it generates structured JSONL audit logs. This binary now parses them natively.
+
+**Docker AI Governance parser.** A new format adapter (`docker_governance.go`) reads Docker's JSONL audit schema and maps every record to the standard 6-field canonical event. Auto-detection works in tail mode: point the sidecar at Docker's audit log directory and it distinguishes governance records from CloudTrail, Azure, GCP, and OCSF without any `--format` flag. Zero external dependencies -- `encoding/json` and `fmt` only.
+
+**What gets witnessed:**
+
+| Docker Audit Category | Example Action | Canonical Operation | SWT3 Procedure |
+|----------------------|----------------|--------------------| ---------------|
+| `AUDIT_CATEGORY_EVALUATION` | `filesystem_access` (deny) | `docker.evaluation:filesystem_access` | AI-GRD.1 |
+| `AUDIT_CATEGORY_EVALUATION` | `network_access` (allow) | `docker.evaluation:network_access` | AI-SEC.1 |
+| `AUDIT_CATEGORY_EVALUATION` | `tool_call` (allow) | `docker.evaluation:tool_call` | AI-MCP.3 |
+| `AUDIT_CATEGORY_EVALUATION` | `tool_call` (deny) | `docker.evaluation:tool_call` | AI-MCP.4 |
+| `AUDIT_CATEGORY_MANAGEMENT` | `session_start` | `docker.management:session_start` | AI-AUDIT.1 |
+| `AUDIT_CATEGORY_MANAGEMENT` | `register` | `docker.management:register` | AI-MCP.1 |
+| `AUDIT_CATEGORY_MANAGEMENT` | `policy_sync` | `docker.management:policy_sync` | AI-GOV.1 |
+| `AUDIT_CATEGORY_EXECUTION` | `tool_call` | `docker.execution:tool_call` | AI-TOOL.1 |
+
+**3 new INF-namespace procedures with verdict rules:**
+
+| Procedure | What it records | NIST 800-53 | Verdict Logic |
+|-----------|----------------|-------------|---------------|
+| INF-CONTAINER.1 | Container lifecycle events (create, start, stop, exec, health_check) | AU-12 | `factor_b >= 1` |
+| INF-SBOM.1 | Build-time SBOM hash attestation (SPDX, CycloneDX, SWID) | SA-17 | `factor_b >= 1` |
+| INF-SIGN.1 | OCI image signature chain verification (Cosign, Notation, Sigstore) | SI-7 | `factor_b >= 1` |
+
+**Deny decisions are evidence, not failures.** When Docker's Cedar policy engine denies a filesystem access or network request, the boundary held. The binary records `Deny:workspace_boundary_violation` as the status -- the anchor verdict is PASS because the governance control worked. This is the correct semantics: a firewall that blocks a request is not failing.
+
+**Tail mode integration.** For teams running Docker AI sandboxes alongside other workloads, the sidecar's tail mode auto-detects Docker governance JSONL mixed in with other log formats. No separate pipeline needed -- CloudTrail events, Docker governance records, and OTel spans from the same shared volume are all parsed and witnessed through the same canonical hash pipeline.
+
+Also in this release: AI-TASK.1 (task outcome attestation), crosswalk engine expanded to 189 frameworks, 5 new vendor model crosswalks (Gemma 3, Llama 4, Apple Foundation Models, Hunyuan, Pangu).
+
+Full crosswalk: [Docker AI Governance Crosswalk](https://sovereign.tenova.io/guides/docker-ai-governance-crosswalk.html)
+
+---
+
 ## v8.2.0 -- Terraform Enterprise Deployment
 
 v8.2.0 is the enterprise deployment release. The infra witness binary now deploys natively into AWS, Azure, and GCP via Terraform modules -- no manual binary installation, no custom Lambda packaging, no cloud-specific glue code.
@@ -230,11 +277,12 @@ Honest scope:
 
 Phase 1 ships the CloudTrail adapter because every AWS customer has CloudTrail enabled by default. The binary's architecture is pluggable -- adding a cloud is a format adapter (~100 lines), not a rewrite. The canonical hash is cloud-agnostic: same 6 fields, same SHA-256, same anchor format regardless of which cloud produced the audit event.
 
-| Cloud | Adapter | Status |
-|-------|---------|--------|
+| Source | Adapter | Status |
+|--------|---------|--------|
 | AWS CloudTrail | `cloudtrail` | Live |
 | Azure Activity Log | `azure` | Live |
 | GCP Cloud Audit Logs | `gcp` | Live |
+| Docker AI Governance | `docker` | Live |
 | Any SIEM (OCSF-normalized) | `ocsf` | Live |
 
 If your cloud isn't listed, the server mode (`--mode server`) accepts any JSON that maps to the 6 canonical fields. You can write a lightweight transform in your pipeline and POST to the binary.
